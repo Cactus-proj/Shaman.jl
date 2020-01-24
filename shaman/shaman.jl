@@ -159,10 +159,22 @@ end
 #------------------------------------------------------------------------------
 # functions
 
-# unary functions
+# type methods
 for op = (:zero, :one, :typemin, :typemax, :floatmin, :floatmax, :eps, :precision)
     eval(quote
         Base.$op(::SNum{T,PreciseT}) where {T,PreciseT} = SNum{T,PreciseT}($op(T))
+    end)
+end
+
+# simple unary functions
+for op = (:exp, :cos, :sin, :tan, :atan, :cosh, :sinh, :atanh, :asinh, :exp2, :expm1, :cbrt, :ceil, :floor, :trunc, :round)
+    eval(quote
+        function Base.$op(x::SNum{T,PreciseT}) where T<:AbstractFloat where PreciseT<:AbstractFloat
+            value = $op(x.value)
+            value_corr = x |> corrected_value |> $op
+            error = T(value_corr - value)
+            SNum{T,PreciseT}(value, error)
+        end
     end)
 end
 
