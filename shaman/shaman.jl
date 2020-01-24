@@ -19,10 +19,13 @@ struct SNum{T,PreciseT} <: AbstractFloat
     error :: T
 end
 
-# copy constructor
+# constructor
 SNum{T,PreciseT}(x::SNum) where {T,PreciseT} = SNum{T,PreciseT}(T(x.value), T(x.error))
 SNum{T,PreciseT}(x::T) where {T,PreciseT} = SNum{T,PreciseT}(x, zero(T))
 SNum{T,PreciseT}(x::F) where {T,PreciseT} where F<:Number = SNum{T,PreciseT}(T(x), T( PreciseT(x) - T(x) ))
+
+# cast
+N(x::SNum{T,PreciseT}) where {T,PreciseT} where N = N(x.value)
 
 # predefines various numerical types
 const SFloat16 = SNum{Float16,Float32}
@@ -35,7 +38,7 @@ shaman_type(::Type{Float64}) = SFloat64
 # promotion rule for mixed precision operations
 base_type(::Type{T}) where {T<:Number} = T
 base_type(::Type{SNum{T,PreciseT}}) where {T,PreciseT} = T
-shaman_type(::T) where T = throw("please define the proper 'shaman_type' (SNum(T,PreciseT) where PreciseT has more precision than T) for your type T")
+shaman_type(::T) where T = throw("please define shaman_type for your type T as SNum(T,PreciseT) where PreciseT has more precision than T")
 Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:SNum, T2} = shaman_type(promote_type(base_type(T1), base_type(T2)))
 
 #------------------------------------------------------------------------------
