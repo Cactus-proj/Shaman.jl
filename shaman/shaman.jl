@@ -19,21 +19,27 @@ struct SNum{T,PreciseT} <: AbstractFloat
     error :: T
 end
 
-# predefines various numerical types
-const SFloat16 = SNum{Float16,Float32}
-const SFloat32 = SNum{Float32,Float64}
-const SFloat64 = SNum{Float64,DoubleFloats.Float128} # see also BigFloat
-
 # copy constructor
 SNum{T,PreciseT}(x::SNum) where {T,PreciseT} = SNum{T,PreciseT}(T(x.value), T(x.error))
 SNum{T,PreciseT}(x::T) where {T,PreciseT} = SNum{T,PreciseT}(x, zero(T))
 SNum{T,PreciseT}(x::F) where {T,PreciseT} where F<:Number = SNum{T,PreciseT}(T(x), T( PreciseT(x) - T(x) ))
 
+# predefines various numerical types
+const SFloat16 = SNum{Float16,Float32}
+shaman_type(::Type{Float16}) = SFloat16
+const SFloat32 = SNum{Float32,Float64}
+shaman_type(::Type{Float32}) = SFloat32
+const SFloat64 = SNum{Float64,DoubleFloats.Float128} # see also BigFloat
+shaman_type(::Type{Float64}) = SFloat64
+
+# promotion rule for mixed precision operations
+base_type(::Type{T}) where {T<:Number} = T
+base_type(::Type{SNum{T,PreciseT}}) where {T,PreciseT} = T
+shaman_type(::T) where T = throw("please define the proper 'shaman_type' (SNum(T,PreciseT) where PreciseT has more precision than T) for your type T")
+Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:SNum, T2} = shaman_type(promote_type(base_type(T1), base_type(T2)))
+
 #------------------------------------------------------------------------------
 # methods
-
-value(x::SNum) = x.value
-error(x::SNum) = x.error
 
 # tries to return a better approximation of the number by taking the numerical error into account
 function corrected_value(x::SNum{<:AbstractFloat,PreciseT}) where PreciseT <: AbstractFloat
@@ -122,22 +128,9 @@ end
 
 function Base.:/(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
     value = x.value / y.value
-    op_remainder = -fma(y.value, value, -x.value);
+    op_remainder = -fma(y.value, value, -x.value)
     error = ((op_remainder + x.error) - value*y.error) / (y.value + y.error)
     SNum{T,PreciseT}(value, error)
-end
-
-# overloads for mixed operations
-# TODO add mixed precision
-for op = (:+, :-, :*, :/)
-    eval(quote
-        # integers
-        Base.$op(x::SNum{T,PreciseT},y::N) where {T,PreciseT} where N<:Integer = $op(x, SNum{T,PreciseT}(y))
-        Base.$op(x::N,y::SNum{T,PreciseT}) where {T,PreciseT} where N<:Integer = $op(SNum{T,PreciseT}(x), y)
-        # general numbers
-        Base.$op(x::SNum,y::F) where F<:Number = $op(x, SNum(y))
-        Base.$op(x::F,y::SNum) where F<:Number = $op(SNum(x), y)
-    end)
 end
 
 # binary comparison operators
@@ -185,13 +178,15 @@ for op = (:log, :log10, :log2)
             value = $op(x.value)
             value_corr = corrected_value(x)
             if (value_corr <= zero(PreciseT)) && (x.value <= zero(T))
-                # resolves the case inf-inf
+                # value is, and should be, -inf or nan
                 error = zero(T)
                 SNum{T,PreciseT}(value, error)
             elseif value_corr < zero(PreciseT)
+                # only the value corrected is below zero
                 error = typemin(T) #-infinity
                 SNum{T,PreciseT}(value, error)
             else
+                # all is well
                 error::T = $op(value_corr) - value
                 SNum{T,PreciseT}(value, error)
             end
