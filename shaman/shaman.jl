@@ -26,8 +26,8 @@ const SFloat64 = SNum{Float64,DoubleFloats.Float128} # see also BigFloat
 
 # copy constructor
 SNum{T,PreciseT}(x::SNum) where {T,PreciseT} = SNum{T,PreciseT}(T(x.value), T(x.error))
-SNum{T,PreciseT}(x::F) where {T,PreciseT} where F<:AbstractFloat = SNum{T,PreciseT}(T(x), zero(T))
-SNum{T,PreciseT}(x::N) where {T,PreciseT} where N<:Integer = SNum{T,PreciseT}(T(x), T( PreciseT(x) - T(x) ))
+SNum{T,PreciseT}(x::T) where {T,PreciseT} = SNum{T,PreciseT}(x, zero(T))
+SNum{T,PreciseT}(x::F) where {T,PreciseT} where F<:Number = SNum{T,PreciseT}(T(x), T( PreciseT(x) - T(x) ))
 
 #------------------------------------------------------------------------------
 # methods
@@ -49,7 +49,7 @@ function reliable_digits(value::T, error::T) where T
     elseif isnan(error)
         # if the error reached nan, we can trust no digit
         zero(T)
-    elseif iszero(number)
+    elseif iszero(value)
         # we count the number of significant zeroes
         max(zero(T), -log10(abs(error)) - one(T))
     else
@@ -69,14 +69,12 @@ end
 # string conversion operator
 # displays only the significative digits
 function Base.string(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
-    # since this is a maximum, we add two to avoid being too pessimistic (17 for double)
-    nbDigitsMax = 17# numeric_limits<numberType>::digits10 + 2 # TODO
+    nbDigitsMax = 17 # maximum number of digits displayed
     fdigits = x |> reliable_digits |> floor
-
     if isnan(x.value) # not a number
-        "nan"
+        "Nan"
     elseif isnan(x.error)
-        "~nan~"
+        "~Nan~"
     elseif fdigits <= zero(T) # no significant digits
         # the first zeros might be significant
         digits = reliable_digits(zero(T), x.error) |> floor |> Integer
@@ -84,71 +82,87 @@ function Base.string(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
             "~numerical-noise~"
         else # some zeros are significant
             digits = min(nbDigitsMax, digits)
-            format(zero(T), precision=digits-1, conversion="e")
+            format(zero(T), precision=digits, conversion="e")
         end
     else # a perfectly fine number
         digits = min(nbDigitsMax, fdigits) |> Integer
-        format(x.value, precision=digits-1, conversion="e")
+        format(x.value, precision=digits, conversion="e")
     end
 end
 
 # display function
 Base.show(io::IO, x::SNum) = print(io, Base.string(x))
 
-# internal representation
-Base.repr(x::SNum) = string(typeof(x), "(val:", repr(x.value), " err:", repr(x.error),")")
-Base.repr(x::SFloat16) = string("SFloat16(val:", repr(x.value), " err:", repr(x.error),")")
-Base.repr(x::SFloat32) = string("SFloat32(val:", repr(x.value), " err:", repr(x.error),")")
-Base.repr(x::SFloat64) = string("SFloat64(val:", repr(x.value), " err:", repr(x.error),")")
-
 #------------------------------------------------------------------------------
 # operators
 
-function Base.:-(x::SNum)
+function Base.:-(x::SNum{T,PreciseT}) where {T,PreciseT}
     value = -x.value
     error = -x.error
-    SNum(value, error)
+    SNum{T,PreciseT}(value, error)
 end
 
-function Base.:+(x::SNum, y::SNum)
+function Base.:+(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
     value, op_error = ErrorfreeArithmetic.two_sum(x.value, y.value)
     error = x.error + y.error + op_error
-    SNum(value, error)
+    SNum{T,PreciseT}(value, error)
 end
 
-function Base.:-(x::SNum, y::SNum)
+function Base.:-(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
     value, op_error = ErrorfreeArithmetic.two_diff(x.value, y.value)
     error = x.error - y.error + op_error
-    SNum(value, error)
+    SNum{T,PreciseT}(value, error)
 end
 
-function Base.:*(x::SNum, y::SNum)
+function Base.:*(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
     value, op_error = ErrorfreeArithmetic.two_prod(x.value, y.value)
     error = x.error*y.value + x.value*y.error + op_error
-    SNum(value, error)
+    SNum{T,PreciseT}(value, error)
 end
 
-function Base.:/(x::SNum, y::SNum)
+function Base.:/(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
     value = x.value / y.value
     op_remainder = -fma(y.value, value, -x.value);
-    error = ((op_remainder + x.error) - value*y.error) / (y.number + y.error)
-    SNum(value, error)
+    error = ((op_remainder + x.error) - value*y.error) / (y.value + y.error)
+    SNum{T,PreciseT}(value, error)
 end
 
-# comparison opeators
-for op = (:<, :<=)
+# overloads for mixed operations
+# TODO add mixed precision
+for op = (:+, :-, :*, :/)
+    eval(quote
+        # integers
+        Base.$op(x::SNum{T,PreciseT},y::N) where {T,PreciseT} where N<:Integer = $op(x, SNum{T,PreciseT}(y))
+        Base.$op(x::N,y::SNum{T,PreciseT}) where {T,PreciseT} where N<:Integer = $op(SNum{T,PreciseT}(x), y)
+        # general numbers
+        Base.$op(x::SNum,y::F) where F<:Number = $op(x, SNum(y))
+        Base.$op(x::F,y::SNum) where F<:Number = $op(SNum(x), y)
+    end)
+end
+
+# binary comparison operators
+for op = (:cmp, :(==), :(!=), :(>=), :(<=), :(>), :(<), :isless, :isequal)
     eval(quote
         Base.$op(x::SNum,y::SNum) = $op(x.value, y.value)
+        Base.$op(x::SNum,y::F) where F<:Number = $op(x.value, y)
+        Base.$op(x::F,y::SNum) where F<:Number = $op(x, y.value)
+    end)
+end
+
+# unary comparison operators
+for op = (:iszero, :isone, :isnan, :isinf, :isinteger)
+    eval(quote
+        Base.$op(x::SNum) = $op(x.value)
     end)
 end
 
 #------------------------------------------------------------------------------
 # functions
 
-# unary operations
-for op = (:zero, :one, :nan, :typemin, :typemax)
+# unary functions
+for op = (:zero, :one, :typemin, :typemax, :floatmin, :floatmax, :eps, :precision)
     eval(quote
-        Base.$op(x::SNum) = SNum($op(x.value))
+        Base.$op(::SNum{T,PreciseT}) where {T,PreciseT} = SNum{T,PreciseT}($op(T))
     end)
 end
 
@@ -164,18 +178,10 @@ function Base.:sqrt(x::SNum{T,PreciseT}) where T<:AbstractFloat where PreciseT<:
     value = sqrt(x.value)
     if iszero(value)
         error = x.error |> abs |> PreciseT |> sqrt |> T
-        SNum(value, error)
+        SNum{T,PreciseT}(value, error)
     else
         op_remainder = -fma(value, value, -x.value)
         error = (op_remainder + x.error) / (value + value)
-        SNum(value, error)
+        SNum{T,PreciseT}(value, error)
     end
 end
-
-#------------------------------------------------------------------------------
-# Test
-
-t = SFloat64(700)
-repr(t)
-show(t)
-string(t)
