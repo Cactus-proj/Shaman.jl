@@ -1,3 +1,3 @@
-# shaman_julia
+# Shaman (Julia edition)
 
-Julia implementation of Shaman
+An implementation of Shaman, a type overload based method to measure numerical error, in Julia.
