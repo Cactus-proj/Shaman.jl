@@ -178,6 +178,27 @@ for op = (:exp, :cos, :sin, :tan, :atan, :cosh, :sinh, :atanh, :asinh, :exp2, :e
     end)
 end
 
+# various logarithms
+for op = (:log, :log10, :log2)
+    eval(quote
+        function Base.$op(x::SNum{T,PreciseT}) where T<:AbstractFloat where PreciseT<:AbstractFloat
+            value = $op(x.value)
+            value_corr = corrected_value(x)
+            if (value_corr <= zero(PreciseT)) && (x.value <= zero(T))
+                # resolves the case inf-inf
+                error = zero(T)
+                SNum{T,PreciseT}(value, error)
+            elseif value_corr < zero(PreciseT)
+                error = typemin(T) #-infinity
+                SNum{T,PreciseT}(value, error)
+            else
+                error::T = $op(value_corr) - value
+                SNum{T,PreciseT}(value, error)
+            end
+        end
+    end)
+end
+
 function Base.:abs(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
     if x.value >= zero(T)
         x
