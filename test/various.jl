@@ -19,7 +19,6 @@ function rumpTest(T)
     println("true result: -0.82739605994682136814116")
 end
 rumpTest(Float64)
-rumpTest(SFloat32)
 rumpTest(SFloat64)
 
 # from Kahan, On the Cost of Floating-Point Computation Without Extra-Precise Arithmetic

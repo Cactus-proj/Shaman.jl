@@ -2,16 +2,17 @@
 #Pkg.add("ErrorfreeArithmetic")
 #Pkg.add("DoubleFloats")
 #Pkg.add("Format")
-using DoubleFloats
 using ErrorfreeArithmetic
+using DoubleFloats
 using Format
+
+# references to define my own numeric type:
+# https://github.com/ffevotte/StochasticArithmetic.jl/blob/master/src/sfloat.jl
+# https://github.com/JeffreySarnoff/SingleFloats.jl/blob/master/src/math/Single32.jl
+# https://github.com/JeffreySarnoff/SingleFloats.jl/blob/master/src/type/Single32.jl
 
 #------------------------------------------------------------------------------
 # Type definition
-
-# references to define my float own type:
-# https://github.com/ffevotte/StochasticArithmetic.jl/blob/master/src/sfloat.jl
-# https://github.com/JeffreySarnoff/SingleFloats.jl/blob/master/src/math/Single32.jl
 
 # encapsulate a number and its numerical error
 struct SNum{T,PreciseT} <: AbstractFloat
@@ -38,7 +39,7 @@ shaman_type(::Type{Float64}) = SFloat64
 # promotion rule for mixed precision operations
 base_type(::Type{T}) where {T<:Number} = T
 base_type(::Type{SNum{T,PreciseT}}) where {T,PreciseT} = T
-shaman_type(::T) where T = throw("please define shaman_type for your type T as SNum(T,PreciseT) where PreciseT has more precision than T")
+shaman_type(::T) where T = throw("Please define shaman_type for your type T as SNum(T,PreciseT) where PreciseT has more precision than T")
 Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:SNum, T2} = shaman_type(promote_type(base_type(T1), base_type(T2)))
 
 #------------------------------------------------------------------------------
@@ -76,7 +77,7 @@ function reliable_digits(x::SNum{<:AbstractFloat,<:AbstractFloat})
 end
 
 # string conversion operator
-# displays only the significative digits
+# displays only the significant digits
 function Base.string(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
     nbDigitsMax = 17 # maximum number of digits displayed
     fdigits = x |> reliable_digits |> floor
