@@ -7,6 +7,7 @@ Due to its dynamic nature and to the care given to generic implementations, Juli
 
 ## TODO
 
+- add BLAS functions (gemv!, etc)
 - add missing functions (use a macro to generate wrapper for most mathematical function ?)
 - add more tests (conjugate gradient and other linear algebra methods would be nice)
 - explore combinaison of Shaman+gradient descent on the error

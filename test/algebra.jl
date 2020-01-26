@@ -29,7 +29,7 @@ function conjugateGradient(T, size=200)
     A = A * transpose(A) # insure definit positive
     b = sum(A, dims=2)
     # solve linear system
-    x = IterativeSolvers.cg(A,b)
+    x, h = IterativeSolvers.cg(A,b)
     residual = norm(A*x - b) / norm(b)
     println("residual:\t", residual, " repr:\t", repr(residual))
     #println(result)

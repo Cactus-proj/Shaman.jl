@@ -51,12 +51,14 @@ Base.UInt16(x::SNum{T}) where T = Base.UInt16(x.value)
 Base.UInt32(x::SNum{T}) where T = Base.UInt32(x.value)
 Base.UInt64(x::SNum{T}) where T = Base.UInt64(x.value)
 Base.UInt128(x::SNum{T}) where T = Base.UInt128(x.value)
-# no float cast to avoid silent problems
-#Base.MPFR.BigFloat(x::SNum{T}) where T = Base.MPFR.BigFloat(x.value)
-#Float128(x::SNum{T}) where T = Float128(x.value)
-#Base.Float64(x::SNum{T}) where T = Base.Float64(x.value)
-#Base.Float32(x::SNum{T}) where T = Base.Float32(x.value)
-#Base.Float16(x::SNum{T}) where T = Base.Float16(x.value)
+# set to false by default to avoid code invisibly casting back to Float64
+allow_float_convertion = false
+throw_on_convert(x) = if (allow_float_convertion) x else throw("Conversions back to non-instrumented float types are not allowed.") end
+Base.Float64(x::SNum{T}) where T = Base.Float64(x.value) |> throw_on_convert
+Base.Float32(x::SNum{T}) where T = Base.Float32(x.value) |> throw_on_convert
+Base.Float16(x::SNum{T}) where T = Base.Float16(x.value) |> throw_on_convert
+Float128(x::SNum{T}) where T = Float128(x.value) |> throw_on_convert
+Base.MPFR.BigFloat(x::SNum{T}) where T = Base.MPFR.BigFloat(x.value) |> throw_on_convert
 
 # promotion rule for mixed precision operations
 base_type(::Type{T}) where T<:Number = T
