@@ -27,10 +27,12 @@ function conjugateGradient(T, size=200)
     # random input
     A = rand(T, (size,size))
     A = A * transpose(A) # insure definit positive
-    b = rand(T, size)
+    b = sum(A, dims=2)
     # solve linear system
-    result = IterativeSolvers.cg(A,b)
-    println("mean result:\t", mean(result))
+    x = IterativeSolvers.cg(A,b)
+    residual = norm(A*x - b) / norm(b)
+    println("residual:\t", residual, " repr:\t", repr(residual))
+    #println(result)
 end
 conjugateGradient(Float64)
 conjugateGradient(SFloat64)
