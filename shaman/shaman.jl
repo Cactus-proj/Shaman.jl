@@ -3,8 +3,8 @@
 #Pkg.add("DoubleFloats")
 #Pkg.add("Format")
 using ErrorfreeArithmetic
-using DoubleFloats
-using Format
+import Format.format
+import DoubleFloats.Float128
 
 # references to define my own numeric type:
 # https://github.com/ffevotte/StochasticArithmetic.jl/blob/master/src/sfloat.jl
@@ -15,28 +15,31 @@ using Format
 # Type definition
 
 # encapsulate a number and its numerical error
-struct SNum{T} <: AbstractFloat
+struct SNum{T} <: AbstractFloat where T <: AbstractFloat
     value :: T
     error :: T
 end
 
-# predefines various numerical types
+# predefines common numerical types
 const SFloat16 = SNum{Float16}
 higher_precision_type(::Type{Float16}) = Float32
 const SFloat32 = SNum{Float32}
 higher_precision_type(::Type{Float32}) = Float64
 const SFloat64 = SNum{Float64}
-higher_precision_type(::Type{Float64}) = DoubleFloats.Float128 # see also BigFloat
+higher_precision_type(::Type{Float64}) = Float128
+const SFloat128 = SNum{Float128}
+higher_precision_type(::Type{Float128}) = Base.BigFloat
 # throws on type that have no defined higher precision type
-higher_precision_type(::T) where T = throw("Please define 'higher_precision_type' for your type T such that it returns a type that can be used when higher precision is needed for numerical error computation.")
+higher_precision_type(::T) where T = throw("Please define 'higher_precision_type' for your type T such that it returns a type that can be used when higher precision is needed in numerical error computation.")
 
 # constructor
-SNum{T}(x::SNum) where T = SNum{T}(T(x.value), T(x.error))
-SNum{T}(x::T) where T = SNum{T}(x, zero(T))
-SNum{T}(x::F) where {T,F<:Number} = SNum{T}(T(x), T( higher_precision_type(T)(x) - T(x) ))
+SNum{T}(x::T) where T = SNum(x, zero(T))
+SNum{T}(x::F) where {T,F<:Number} = SNum(T(x), T( higher_precision_type(T)(x) - T(x) ))
+SNum{T}(x::SNum{T}) where T = SNum(x.value, x.error)
+SNum{T}(x::SNum{F}) where {T,F} = SNum(T(x.value), T( (higher_precision_type(T)(x.value) - T(x.value)) + x.error ) )
 
 # cast
-N(x::SNum{T}) where {T, N} = N(x.value)
+N(x::SNum) where N = N(x.value)
 
 # promotion rule for mixed precision operations
 base_type(::Type{T}) where T<:Number = T
@@ -96,7 +99,7 @@ function Base.string(x::SNum{T}) where T <: AbstractFloat
             format(zero(T), precision=digits, conversion="e")
         end
     else # a perfectly fine number
-        digits = min(nbDigitsMax, fdigits) |> Integer
+        digits = min(nbDigitsMax, fdigits) |> Int64 # not Int8 since Float128 only converts to Int64
         format(x.value, precision=digits, conversion="e")
     end
 end
@@ -110,32 +113,32 @@ Base.show(io::IO, x::SNum) = print(io, Base.string(x))
 function Base.:-(x::SNum{T}) where T
     value = -x.value
     error = -x.error
-    SNum{T}(value, error)
+    SNum(value, error)
 end
 
 function Base.:+(x::SNum{T}, y::SNum{T}) where T
     value, op_error = ErrorfreeArithmetic.two_sum(x.value, y.value)
     error = x.error + y.error + op_error
-    SNum{T}(value, error)
+    SNum(value, error)
 end
 
 function Base.:-(x::SNum{T}, y::SNum{T}) where T
     value, op_error = ErrorfreeArithmetic.two_diff(x.value, y.value)
     error = x.error - y.error + op_error
-    SNum{T}(value, error)
+    SNum(value, error)
 end
 
 function Base.:*(x::SNum{T}, y::SNum{T}) where T
     value, op_error = ErrorfreeArithmetic.two_prod(x.value, y.value)
     error = x.error*y.value + x.value*y.error + op_error
-    SNum{T}(value, error)
+    SNum(value, error)
 end
 
 function Base.:/(x::SNum{T}, y::SNum{T}) where T
     value = x.value / y.value
     op_remainder = -fma(y.value, value, -x.value)
     error = ((op_remainder + x.error) - value*y.error) / (y.value + y.error)
-    SNum{T}(value, error)
+    SNum(value, error)
 end
 
 # binary comparison operators
@@ -171,7 +174,7 @@ for op = (:exp, :cos, :sin, :tan, :atan, :cosh, :sinh, :atanh, :asinh, :exp2, :e
             value = $op(x.value)
             value_corr = x |> corrected_value |> $op
             error = T(value_corr - value)
-            SNum{T}(value, error)
+            SNum(value, error)
         end
     end)
 end
@@ -185,15 +188,15 @@ for op = (:log, :log10, :log2)
             if (value_corr <= zero(higher_precision_type(T))) && (x.value <= zero(T))
                 # value is, and should be, -inf or nan
                 error = zero(T)
-                SNum{T}(value, error)
+                SNum(value, error)
             elseif value_corr < zero(higher_precision_type(T))
                 # only the value corrected is below zero
                 error = typemin(T) #-infinity
-                SNum{T}(value, error)
+                SNum(value, error)
             else
                 # all is well
                 error = T($op(value_corr) - value)
-                SNum{T}(value, error)
+                SNum(value, error)
             end
         end
     end)
@@ -211,10 +214,10 @@ function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
     value = sqrt(x.value)
     if iszero(value)
         error = x.error |> abs |> higher_precision_type(T) |> sqrt |> T
-        SNum{T}(value, error)
+        SNum(value, error)
     else
         op_remainder = -fma(value, value, -x.value)
         error = (op_remainder + x.error) / (value + value)
-        SNum{T}(value, error)
+        SNum(value, error)
     end
 end
