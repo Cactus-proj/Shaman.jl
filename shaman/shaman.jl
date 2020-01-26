@@ -171,6 +171,7 @@ end
 for op = (:zero, :one, :typemin, :typemax, :floatmin, :floatmax, :eps, :precision)
     eval(quote
         Base.$op(::SNum{T}) where T = SNum{T}($op(T))
+        Base.$op(::Type{SNum{T}}) where T = SNum{T}($op(T))
     end)
 end
 

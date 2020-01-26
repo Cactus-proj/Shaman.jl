@@ -1,14 +1,16 @@
+#using Pkg
+#Pkg.add("IterativeSolvers")
+using IterativeSolvers
 using LinearAlgebra
 using Random
 using Statistics
 include("../shaman/shaman.jl")
 
-function luDecomposition(T)
+function luDecomposition(T, size=200)
     println("LU decomposition (", T, ")")
-    # fix seed for reproductibility
-    Random.seed!(42)
-    # one would need to define a sample in order to make shaman random compatible
-    A = rand(T, (200,200))
+    Random.seed!(42) # fix seed for reproductibility
+    # random input
+    A = rand(T, (size,size))
     # LU decomposition with or without pivot
     F = lu(A)
     println("with pivot:\t", mean(F.U))
@@ -18,3 +20,17 @@ function luDecomposition(T)
 end
 luDecomposition(Float64)
 luDecomposition(SFloat64)
+
+function conjugateGradient(T, size=200)
+    println("Conjugate gradient (", T, ")")
+    Random.seed!(42) # fix seed for reproductibility
+    # random input
+    A = rand(T, (size,size))
+    A = A * transpose(A) # insure definit positive
+    b = rand(T, size)
+    # solve linear system
+    result = IterativeSolvers.cg(A,b)
+    println("mean result:\t", mean(result))
+end
+conjugateGradient(Float64)
+conjugateGradient(SFloat64)
