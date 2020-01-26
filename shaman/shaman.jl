@@ -2,6 +2,7 @@
 #Pkg.add("ErrorfreeArithmetic")
 #Pkg.add("DoubleFloats")
 #Pkg.add("Format")
+using Random
 using ErrorfreeArithmetic
 import Format.format
 import DoubleFloats.Float128
@@ -106,6 +107,12 @@ end
 
 # display function
 Base.show(io::IO, x::SNum) = print(io, Base.string(x))
+
+# overload for the random number generator
+Random.rand(rng::AbstractRNG, ::SNum{T}) where T = SNum{T}( Random.rand(rng, Random.Sampler(rng, T, Val(1))) )
+Random.rand(rng::AbstractRNG, ::Type{SNum{T}}) where T = SNum{T}( Random.rand(rng, Random.Sampler(rng, T, Val(1))) )
+Random.rand(r::AbstractRNG, ::SNum{T}, dims::Dims) where T = SNum{T}.( Random.rand!(r, Array{Random.gentype(T)}(undef, dims), T) )
+Random.rand(r::AbstractRNG, ::Type{SNum{T}}, dims::Dims) where T = SNum{T}.( Random.rand!(r, Array{T}(undef, dims), T) )
 
 #------------------------------------------------------------------------------
 # operators
