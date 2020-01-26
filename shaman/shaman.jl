@@ -53,7 +53,7 @@ Base.UInt64(x::SNum{T}) where T = Base.UInt64(x.value)
 Base.UInt128(x::SNum{T}) where T = Base.UInt128(x.value)
 # no float cast to avoid silent problems
 #Base.MPFR.BigFloat(x::SNum{T}) where T = Base.MPFR.BigFloat(x.value)
-#Base.Float128(x::SNum{T}) where T = Base.Float128(x.value)
+#Float128(x::SNum{T}) where T = Float128(x.value)
 #Base.Float64(x::SNum{T}) where T = Base.Float64(x.value)
 #Base.Float32(x::SNum{T}) where T = Base.Float32(x.value)
 #Base.Float16(x::SNum{T}) where T = Base.Float16(x.value)
@@ -93,11 +93,12 @@ function reliable_digits(value::T, error::T) where T
     end
 end
 
+# returns the number of (relative) significative digits of an SNum
 function reliable_digits(x::SNum)
     reliable_digits(x.value, x.error)
 end
 
-# overload for compatibility with the random number generator
+# overloads for compatibility with the random number generator
 Random.rand(rng::AbstractRNG, ::SNum{T}) where T = SNum{T}( Random.rand(rng, Random.Sampler(rng, T, Val(1))) )
 Random.rand(rng::AbstractRNG, ::Type{SNum{T}}) where T = SNum{T}( Random.rand(rng, Random.Sampler(rng, T, Val(1))) )
 Random.rand(rng::AbstractRNG, ::SNum{T}, dims::Dims) where T = SNum{T}.( Random.rand!(rng, Array{Random.gentype(T)}(undef, dims), T) )
