@@ -15,39 +15,40 @@ using Format
 # Type definition
 
 # encapsulate a number and its numerical error
-struct SNum{T,PreciseT} <: AbstractFloat
+struct SNum{T} <: AbstractFloat
     value :: T
     error :: T
 end
 
+# predefines various numerical types
+const SFloat16 = SNum{Float16}
+higher_precision_type(::Type{Float16}) = Float32
+const SFloat32 = SNum{Float32}
+higher_precision_type(::Type{Float32}) = Float64
+const SFloat64 = SNum{Float64}
+higher_precision_type(::Type{Float64}) = DoubleFloats.Float128 # see also BigFloat
+# throws on type that have no defined higher precision type
+higher_precision_type(::T) where T = throw("Please define 'higher_precision_type' for your type T such that it returns a type that can be used when higher precision is needed for numerical error computation.")
+
 # constructor
-SNum{T,PreciseT}(x::SNum) where {T,PreciseT} = SNum{T,PreciseT}(T(x.value), T(x.error))
-SNum{T,PreciseT}(x::T) where {T,PreciseT} = SNum{T,PreciseT}(x, zero(T))
-SNum{T,PreciseT}(x::F) where {T,PreciseT} where F<:Number = SNum{T,PreciseT}(T(x), T( PreciseT(x) - T(x) ))
+SNum{T}(x::SNum) where T = SNum{T}(T(x.value), T(x.error))
+SNum{T}(x::T) where T = SNum{T}(x, zero(T))
+SNum{T}(x::F) where {T,F<:Number} = SNum{T}(T(x), T( higher_precision_type(T)(x) - T(x) ))
 
 # cast
-N(x::SNum{T,PreciseT}) where {T,PreciseT} where N = N(x.value)
-
-# predefines various numerical types
-const SFloat16 = SNum{Float16,Float32}
-shaman_type(::Type{Float16}) = SFloat16
-const SFloat32 = SNum{Float32,Float64}
-shaman_type(::Type{Float32}) = SFloat32
-const SFloat64 = SNum{Float64,DoubleFloats.Float128} # see also BigFloat
-shaman_type(::Type{Float64}) = SFloat64
+N(x::SNum{T}) where {T, N} = N(x.value)
 
 # promotion rule for mixed precision operations
-base_type(::Type{T}) where {T<:Number} = T
-base_type(::Type{SNum{T,PreciseT}}) where {T,PreciseT} = T
-shaman_type(::T) where T = throw("Please define shaman_type for your type T as SNum(T,PreciseT) where PreciseT has more precision than T")
-Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:SNum, T2} = shaman_type(promote_type(base_type(T1), base_type(T2)))
+base_type(::Type{T}) where T<:Number = T
+base_type(::Type{SNum{T}}) where T = T
+Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:SNum, T2} = SNum{promote_type(base_type(T1), base_type(T2))}
 
 #------------------------------------------------------------------------------
 # methods
 
 # tries to return a better approximation of the number by taking the numerical error into account
-function corrected_value(x::SNum{<:AbstractFloat,PreciseT}) where PreciseT <: AbstractFloat
-    PreciseT(x.value) + PreciseT(x.error)
+function corrected_value(x::SNum{T}) where T<:AbstractFloat
+    higher_precision_type(T)(x.value) + higher_precision_type(T)(x.error)
 end
 
 # returns the number of (relative) significative digits of a couple (number,error)
@@ -72,13 +73,13 @@ function reliable_digits(value::T, error::T) where T
     end
 end
 
-function reliable_digits(x::SNum{<:AbstractFloat,<:AbstractFloat})
+function reliable_digits(x::SNum)
     reliable_digits(x.value, x.error)
 end
 
 # string conversion operator
 # displays only the significant digits
-function Base.string(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
+function Base.string(x::SNum{T}) where T <: AbstractFloat
     nbDigitsMax = 17 # maximum number of digits displayed
     fdigits = x |> reliable_digits |> floor
     if isnan(x.value) # not a number
@@ -106,35 +107,35 @@ Base.show(io::IO, x::SNum) = print(io, Base.string(x))
 #------------------------------------------------------------------------------
 # operators
 
-function Base.:-(x::SNum{T,PreciseT}) where {T,PreciseT}
+function Base.:-(x::SNum{T}) where T
     value = -x.value
     error = -x.error
-    SNum{T,PreciseT}(value, error)
+    SNum{T}(value, error)
 end
 
-function Base.:+(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
+function Base.:+(x::SNum{T}, y::SNum{T}) where T
     value, op_error = ErrorfreeArithmetic.two_sum(x.value, y.value)
     error = x.error + y.error + op_error
-    SNum{T,PreciseT}(value, error)
+    SNum{T}(value, error)
 end
 
-function Base.:-(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
+function Base.:-(x::SNum{T}, y::SNum{T}) where T
     value, op_error = ErrorfreeArithmetic.two_diff(x.value, y.value)
     error = x.error - y.error + op_error
-    SNum{T,PreciseT}(value, error)
+    SNum{T}(value, error)
 end
 
-function Base.:*(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
+function Base.:*(x::SNum{T}, y::SNum{T}) where T
     value, op_error = ErrorfreeArithmetic.two_prod(x.value, y.value)
     error = x.error*y.value + x.value*y.error + op_error
-    SNum{T,PreciseT}(value, error)
+    SNum{T}(value, error)
 end
 
-function Base.:/(x::SNum{T,PreciseT}, y::SNum{T,PreciseT}) where {T,PreciseT}
+function Base.:/(x::SNum{T}, y::SNum{T}) where T
     value = x.value / y.value
     op_remainder = -fma(y.value, value, -x.value)
     error = ((op_remainder + x.error) - value*y.error) / (y.value + y.error)
-    SNum{T,PreciseT}(value, error)
+    SNum{T}(value, error)
 end
 
 # binary comparison operators
@@ -159,18 +160,18 @@ end
 # type methods
 for op = (:zero, :one, :typemin, :typemax, :floatmin, :floatmax, :eps, :precision)
     eval(quote
-        Base.$op(::SNum{T,PreciseT}) where {T,PreciseT} = SNum{T,PreciseT}($op(T))
+        Base.$op(::SNum{T}) where T = SNum{T}($op(T))
     end)
 end
 
 # simple unary functions
 for op = (:exp, :cos, :sin, :tan, :atan, :cosh, :sinh, :atanh, :asinh, :exp2, :expm1, :cbrt, :ceil, :floor, :trunc, :round)
     eval(quote
-        function Base.$op(x::SNum{T,PreciseT}) where T<:AbstractFloat where PreciseT<:AbstractFloat
+        function Base.$op(x::SNum{T}) where T<:AbstractFloat
             value = $op(x.value)
             value_corr = x |> corrected_value |> $op
             error = T(value_corr - value)
-            SNum{T,PreciseT}(value, error)
+            SNum{T}(value, error)
         end
     end)
 end
@@ -178,27 +179,27 @@ end
 # various logarithms
 for op = (:log, :log10, :log2)
     eval(quote
-        function Base.$op(x::SNum{T,PreciseT}) where T<:AbstractFloat where PreciseT<:AbstractFloat
+        function Base.$op(x::SNum{T}) where T<:AbstractFloat
             value = $op(x.value)
             value_corr = corrected_value(x)
-            if (value_corr <= zero(PreciseT)) && (x.value <= zero(T))
+            if (value_corr <= zero(higher_precision_type(T))) && (x.value <= zero(T))
                 # value is, and should be, -inf or nan
                 error = zero(T)
-                SNum{T,PreciseT}(value, error)
-            elseif value_corr < zero(PreciseT)
+                SNum{T}(value, error)
+            elseif value_corr < zero(higher_precision_type(T))
                 # only the value corrected is below zero
                 error = typemin(T) #-infinity
-                SNum{T,PreciseT}(value, error)
+                SNum{T}(value, error)
             else
                 # all is well
-                error::T = $op(value_corr) - value
-                SNum{T,PreciseT}(value, error)
+                error = T($op(value_corr) - value)
+                SNum{T}(value, error)
             end
         end
     end)
 end
 
-function Base.:abs(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
+function Base.:abs(x::SNum{T}) where T <: AbstractFloat
     if x.value >= zero(T)
         x
     else
@@ -206,14 +207,14 @@ function Base.:abs(x::SNum{T,<:AbstractFloat}) where T <: AbstractFloat
     end
 end
 
-function Base.:sqrt(x::SNum{T,PreciseT}) where T<:AbstractFloat where PreciseT<:AbstractFloat
+function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
     value = sqrt(x.value)
     if iszero(value)
-        error = x.error |> abs |> PreciseT |> sqrt |> T
-        SNum{T,PreciseT}(value, error)
+        error = x.error |> abs |> higher_precision_type(T) |> sqrt |> T
+        SNum{T}(value, error)
     else
         op_remainder = -fma(value, value, -x.value)
         error = (op_remainder + x.error) / (value + value)
-        SNum{T,PreciseT}(value, error)
+        SNum{T}(value, error)
     end
 end
