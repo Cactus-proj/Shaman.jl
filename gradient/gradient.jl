@@ -9,94 +9,54 @@ using Zygote: @adjoint
 #------------------------------------------------------------------------------
 # Operations to avoid error due to Nothing gradient
 
-x + y::Nothing = x
-x::Nothing + y = y
-x - y::Nothing = x
-x::Nothing - y = -y
-x * y::Nothing = zero(x)
-x::Nothing * y = zero(y)
-x::Nothing / y = zero(y)
+# https://github.com/FluxML/Zygote.jl/blob/forwarddiff/src/lib/forward.jl
+# https://github.com/FluxML/Zygote.jl/pull/510
+# Note: using SNum as a representation incurs the risk of counting numerical error as a gradient
+# we might use duals as a representation to store our two gradient terms
 
-# d(error)/d(x+y) = 1 (with discontinuities) => d(error)/d(x) = d(error)/d(x+y) * d(x+y)/d(x) = 1*1 = 1
-# (can be confirmed by plotting the error as a function of the sum)
-# (note that this is always true for the error, the denominator can be any operation)
-# (thus the derivative of an eft is the derivative of the original operation)
-@adjoint ErrorfreeArithmetic.two_sum(x,y) = ErrorfreeArithmetic.two_sum(x, y), Δ -> (Δ[1]+Δ[2], Δ[1]+Δ[2])
-@adjoint ErrorfreeArithmetic.two_prod(x,y) = ErrorfreeArithmetic.two_prod(x, y), Δ -> ( (Δ[1]+Δ[2])*y , (Δ[1]+Δ[2])*x )
+@adjoint function SNum{T}(value, error) where T
+    SNum{T}(value, error), ḋ -> (ḋ.error, ḋ.value)
+end
 
-# @adjoint function ErrorfreeArithmetic.two_sum(x,y)
-#     (v,e) = ErrorfreeArithmetic.two_sum(x, y)
-#     function back((dv,de))
-#         if v == 0
-#             dv, dv
-#         else
-#             cst = e / v
-#             dv + cst*de, dv + cst*de
-#         end
-#     end
-#     (v,e), back
-# end
+@adjoint Zygote.literal_getproperty(d::SNum{T}, ::Val{:error}) where T = d.error, ṗ -> (SNum{T}(ṗ, 0),)
 
-# @adjoint function ErrorfreeArithmetic.two_sum(x,y)
-#     value = x + y
-#     contrib_y  = value - x
-#     error_y = y - contrib_y
-#     contrib_x = value - contrib_y
-#     error_x = x - contrib_x
-#     error = error_x + error_y
-#     function back((dv,de))
-#         #cst_x = if (x == 0) 0.0 else (error_x/x) end
-#         #cst_y = if (y == 0) 0.0 else (error_y/y) end
-#         cst_x = if (value == 0) 0.0 else (error_x/value) end
-#         cst_y = if (value == 0) 0.0 else (error_y/value) end
-#         dv + de*cst_x, dv + de*cst_y
-#     end
-#     (value,error), back
-# end
+@adjoint Zygote.literal_getproperty(d::SNum{T}, ::Val{:value}) where T = d.value, ẋ -> (SNum{T}(0, ẋ),)
 
-# function mysign(x)
-#     if x >= 0.0
-#         1.0
-#     else
-#         -1.0
-#     end
-# end
-#
-# @adjoint function ErrorfreeArithmetic.two_sum(x,y)
-#     value = x + y
-#     contrib_y  = value - x
-#     error_y = y - contrib_y
-#     contrib_x = value - contrib_y
-#     error_x = x - contrib_x
-#     error = error_x + error_y
-#     function back((dv,de))
-#         dv + de*mysign(error), dv + de*mysign(error)
-#     end
-#     (value,error), back
-# end
+@adjoint function ErrorfreeArithmetic.two_sum(x,y)
+      value = x + y
+      contrib_y  = value - x
+      error_y = y - contrib_y
+      contrib_x = value - contrib_y
+      error_x = x - contrib_x
+      error = error_x + error_y
+      function back((dv,de))
+          if (x == 0) || (y == 0)
+              # then we have no numerical error
+              dv, dv
+          else
+              # we pose d(error_+)/dx = error_x / |x|
+              # meaning that we model the error due to an input as proportional to the input
+              dv + (de*error_x)/abs(x), dv + (de*error_y)/abs(y)
+          end
+      end
+      (value,error), back
+end
 
-# function myzero(x)
-#     if x == 0.0
-#         0.0
-#     else
-#         1.0
-#     end
-# end
-#
-# @adjoint function ErrorfreeArithmetic.two_sum(x,y)
-#     value = x + y
-#     contrib_y  = value - x
-#     error_y = y - contrib_y
-#     contrib_x = value - contrib_y
-#     error_x = x - contrib_x
-#     error = error_x + error_y
-#     function back((dv,de))
-#         dv + de*myzero(error_x), dv + de*myzero(error_y)
-#     end
-#     (value,error), back
-# end
-#
-# Zygote.refresh()
+@adjoint function ErrorfreeArithmetic.two_prod(x,y)
+    value, error = ErrorfreeArithmetic.two_prod(x, y)
+    function back((dv,de))
+        dv*y, dv*x # ignores the error produced by the multiplication
+    end
+    (value,error), back
+end
+
+@adjoint function ErrorfreeArithmetic.div_rem(x,y)
+    value, error = ErrorfreeArithmetic.div_rem(x, y)
+    function back((dv,de))
+        dv/y, dv*(-x/(y*y)) # ignores the error produced by the division
+    end
+    (value,error), back
+end
 
 #------------------------------------------------------------------------------
 # Adam
@@ -138,26 +98,11 @@ function exponentialSpace(x)
     sign(x) * expm1(abs(x))
 end
 
-function differentiable_reliable_digits(x::SNum{T}) where T
-    #-log10(abs(x.error / x.value))
-    #-(abs(x.error / x.value))
-    #-abs(x.error)
-    log10(abs(x.value)) - log10(abs(x.error))
-end
-
 # puts input in logspace, converts inputs to shaman types, run the function, outputs the number of significant digits
 function wraps_objective(inputs, objective_function)
     inputs = SFloat64.(exponentialSpace.(inputs))
     output = objective_function(inputs)
-    differentiable_reliable_digits(output)
-    #reliable_digits(output)
-end
-
-# idem but uses genuine reliable digits function
-function display_objective(inputs, objective_function)
-    inputs = SFloat64.(exponentialSpace.(inputs))
-    output = objective_function(inputs)
-    reliable_digits(output)
+    return reliable_digits(output)
 end
 
 function shaman_optimize(starting_point, objective_function, learning_rate=1e-1, iter_max=1000, should_minimize=true)
@@ -165,7 +110,7 @@ function shaman_optimize(starting_point, objective_function, learning_rate=1e-1,
     x = logspace.(starting_point) # we put the input in logspace
     descent_direction = if (!should_minimize) 1.0 else -1.0 end
     println("Starting optimization...")
-    println(exponentialSpace.(x), " -> ", display_objective(x,objective_function))
+    println(exponentialSpace.(x), " -> ", wraps_objective(x,objective_function))
     optimizer = ADAM(learning_rate)
     for i in 1:iter_max
         # gets gradient
@@ -177,10 +122,10 @@ function shaman_optimize(starting_point, objective_function, learning_rate=1e-1,
         # displays at regular intervals
         if i % (iter_max ÷ 20) == 0
             println("step: ", step)
-            println("[", i, "] ", exponentialSpace.(x), " -> ", display_objective(x,objective_function))
+            println("[", i, "] ", exponentialSpace.(x), " -> ", wraps_objective(x,objective_function))
         end
     end
-    println(exponentialSpace.(x), " -> ", display_objective(x,objective_function))
+    println(exponentialSpace.(x), " -> ", wraps_objective(x,objective_function))
     println("Optimization done.")
     exponentialSpace.(x)
 end
@@ -188,10 +133,7 @@ end
 function small_test(starting_point, objective_function)
     float_objective_function = x -> wraps_objective(x, objective_function)
     x = logspace.(starting_point)
-    optimizer = ADAM(1e-3)
-    gradient = Zygote.gradient(float_objective_function, x)[1]
-    #return apply!(optimizer, x, gradient)
-    gradient
+    Zygote.gradient(float_objective_function, x)[1]
 end
 
 #------------------------------------------------------------------------------
@@ -209,6 +151,7 @@ function prodTest((x,y))
 end
 
 inputs = (0.3, 2.0)
+inputs = (1e30, 1.0)
 small_test(inputs, addTest)
 small_test(inputs, prodTest)
 small_test(inputs, rumpTest)
@@ -232,4 +175,5 @@ inputs = (1.0/3.0, 2.0/3.0)
 output = shaman_optimize(inputs, rumpTest, 1e-3, 10000, true)
 
 # maximize precision
-output = shaman_optimize(inputs, rumpTest, 1e-2, 1000, false)
+inputs = (77617, 33096)
+output = shaman_optimize(inputs, rumpTest, 1e-3, 10000, false)
