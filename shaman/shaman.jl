@@ -173,8 +173,7 @@ function Base.:*(x::SNum{T}, y::SNum{T}) where T
 end
 
 function Base.:/(x::SNum{T}, y::SNum{T}) where T
-    value = x.value / y.value
-    op_remainder = -fma(y.value, value, -x.value)
+    value, op_remainder = ErrorfreeArithmetic.div_rem(x.value, y.value)
     error = ((op_remainder + x.error) - value*y.error) / (y.value + y.error)
     SNum(value, error)
 end
@@ -250,12 +249,11 @@ function Base.:abs(x::SNum{T}) where T <: AbstractFloat
 end
 
 function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
-    value = sqrt(x.value)
+    value, op_remainder = ErrorfreeArithmetic.sqrt_rem(x.value)
     if iszero(value)
-        error = x.error |> abs |> higher_precision_type(T) |> sqrt |> T
+        error = x.error |> abs |> sqrt
         SNum(value, error)
     else
-        op_remainder = -fma(value, value, -x.value)
         error = (op_remainder + x.error) / (value + value)
         SNum(value, error)
     end
