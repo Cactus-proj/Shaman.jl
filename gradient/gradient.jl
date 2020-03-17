@@ -70,21 +70,62 @@ end
 mutable struct ADAM
   eta::Float64
   beta::Tuple{Float64,Float64}
-  state::IdDict
+  state
 end
 
-ADAM(η = 0.001, β = (0.9, 0.999)) = ADAM(η, β, IdDict())
+ADAM(η = 0.001, β = (0.9, 0.999)) = ADAM(η, β, nothing)
 
 function apply!(o::ADAM, x, Δ)
   η, β = o.eta, o.beta
-  mt, vt, βp = get!(o.state, x, (zero(x), zero(x), β))
+  mt, vt, βp = if (!isnothing(o.state)) o.state else (zero(x), zero(x), β) end
   mt = β[1] .* mt .+ (1 - β[1]) .* Δ
   vt = β[2] .* vt .+ (1 - β[2]) .* (Δ .* Δ)
   mt_debiased = mt  ./ (1 - βp[1])
   vt_debiased = vt ./ (1 - βp[2])
   Δ = mt_debiased .* η ./ (ϵ .+ sqrt.(vt_debiased))
-  o.state[x] = (mt, vt, βp .* β)
+  o.state = (mt, vt, βp .* β)
   return Δ
+end
+
+#------------------------------------------------------------------------------
+# Rprop
+
+function Base.:*(x::T, y::Nothing) where T
+    0.0
+end
+
+function Base.sign(x::Nothing)
+    sign(0.0)
+end
+
+mutable struct RPROP
+  lr::Float64
+  etas::Tuple{Float64,Float64}
+  step_sizes::Tuple{Float64,Float64}
+  state
+end
+
+RPROP(lr = 1e-2, etas = (0.5, 1.2), step_sizes = (1e-6, 50)) = RPROP(lr, etas, step_sizes, nothing)
+
+function apply!(o::RPROP, x, grad)
+  lr, (eta_min,eta_max), (step_min, step_max) = o.lr, o.etas, o.step_sizes
+  step_size, grad_prev = if (!isnothing(o.state)) o.state else (lr .+ zero(x), zero(x)) end
+
+  choose_eta = s -> if (s>0.0) eta_max elseif (s<0.0) eta_min else 1.0 end
+  multiplicativ_factor = choose_eta.(grad_prev .* grad)
+
+  # update stepsizes with step size updates
+  step_size = clamp.(step_size .* multiplicativ_factor, step_min, step_max)
+
+  # for dir<0, dfdx=0
+  # for dir>=0 dfdx=dfdx
+  zero_grad = (e,g) -> if (e == eta_min) 0.0 else g end
+  grad = zero_grad.(multiplicativ_factor, grad)
+
+  # update parameters
+  step = sign.(grad) .* step_size
+  o.state = (step_size, grad)
+  return step
 end
 
 #------------------------------------------------------------------------------
@@ -103,6 +144,7 @@ function wraps_objective(inputs, objective_function)
     inputs = SFloat64.(exponentialSpace.(inputs))
     output = objective_function(inputs)
     return reliable_digits(output)
+    #return log10(abs(output.value)) - log10(abs(output.error))
 end
 
 function shaman_optimize(starting_point, objective_function, learning_rate=1e-1, iter_max=1000, should_minimize=true)
@@ -111,7 +153,8 @@ function shaman_optimize(starting_point, objective_function, learning_rate=1e-1,
     descent_direction = if (!should_minimize) 1.0 else -1.0 end
     println("Starting optimization...")
     println(exponentialSpace.(x), " -> ", wraps_objective(x,objective_function))
-    optimizer = ADAM(learning_rate)
+    #optimizer = ADAM(learning_rate)
+    optimizer = RPROP(learning_rate)
     for i in 1:iter_max
         # gets gradient
         gradient = Zygote.gradient(float_objective_function, x)[1]
@@ -151,7 +194,7 @@ function prodTest((x,y))
 end
 
 inputs = (0.3, 2.0)
-inputs = (1e30, 1.0)
+inputs = (1e30, -1.0)
 small_test(inputs, addTest)
 small_test(inputs, prodTest)
 small_test(inputs, rumpTest)
@@ -172,8 +215,8 @@ end
 
 # minimize precision
 inputs = (1.0/3.0, 2.0/3.0)
-output = shaman_optimize(inputs, rumpTest, 1e-3, 10000, true)
+output = shaman_optimize(inputs, rumpTest, 1e-2, 1000, true)
 
 # maximize precision
 inputs = (77617, 33096)
-output = shaman_optimize(inputs, rumpTest, 1e-3, 10000, false)
+output = shaman_optimize(inputs, rumpTest, 1e-3, 1000, false)
