@@ -1,10 +1,8 @@
-#using Pkg
-#Pkg.add("IterativeSolvers")
 using IterativeSolvers
 using LinearAlgebra
 using Random
 using Statistics
-include("../shaman/shaman.jl")
+using Shaman
 
 function luDecomposition(T, nb_rows=200)
     println("LU decomposition (", T, ")")

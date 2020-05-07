@@ -1,11 +1,13 @@
-#using Pkg
-#Pkg.add("ErrorfreeArithmetic")
-#Pkg.add("DoubleFloats")
-#Pkg.add("Format")
+module Shaman
+
+using Printf
 using Random
 using ErrorfreeArithmetic
 import Format.format
 import DoubleFloats.Float128
+
+export SNum, SFloat16, SFloat32, SFloat64, SFloat128
+export corrected_value, reliable_digits
 
 # references to define my own numeric type:
 # https://github.com/ffevotte/StochasticArithmetic.jl/blob/master/src/sfloat.jl
@@ -141,8 +143,8 @@ Base.show(io::IO, x::SNum) = print(io, Base.string(x))
 Base.repr(x::SNum) = string(repr(typeof(x)), "{val:", repr(x.value), " err:", repr(x.error), "}")
 
 # avoid infinite loop in printf definition
-Base.Printf.ini_dec(x::SNum, n::Int, digits) = Base.Printf.ini_dec(x.value,n,digits)
-Base.Printf.fix_dec(x::SNum, n::Int, digits) = Base.Printf.fix_dec(x.value,n,digits)
+Printf.ini_dec(x::SNum, n::Int, digits) = Printf.ini_dec(x.value,n,digits)
+Printf.fix_dec(x::SNum, n::Int, digits) = Printf.fix_dec(x.value,n,digits)
 
 #------------------------------------------------------------------------------
 # operators
@@ -258,3 +260,5 @@ function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
         SNum(value, error)
     end
 end
+
+end # module
