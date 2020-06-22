@@ -1,4 +1,4 @@
-include("../shaman/shaman.jl")
+using Shaman
 
 # proposed by Siegfried Rump (rump's royal pain)
 # http://www.davidhbailey.com/dhbtalks/dhb-num-repro.pdf
