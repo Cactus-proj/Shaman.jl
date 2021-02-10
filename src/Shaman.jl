@@ -9,11 +9,6 @@ import DoubleFloats.Float128
 export SNum, SFloat16, SFloat32, SFloat64, SFloat128
 export corrected_value, reliable_digits
 
-# references to define my own numeric type:
-# https://github.com/ffevotte/StochasticArithmetic.jl/blob/master/src/sfloat.jl
-# https://github.com/JeffreySarnoff/SingleFloats.jl/blob/master/src/math/Single32.jl
-# https://github.com/JeffreySarnoff/SingleFloats.jl/blob/master/src/type/Single32.jl
-
 #------------------------------------------------------------------------------
 # Type definition
 

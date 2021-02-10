@@ -1,9 +1,10 @@
 # Shaman (Julia edition)
 
-Shaman is a method, based on type overloading, to measure the numerical error of a computation.
-Julia is a programming language focused on numerical computing.
+Shaman is a library that use operator overloading and a novel method to evaluate the numerical accuracy of an application.
+It has been designed to target high-performance computing and simulations.
 
-Due to its dynamic nature and to the care given to generic implementations, Julia is a perfect fit for Shaman.
+This particular implementation is based on Julia, a programming language focused on numerical computing.
+Due to its dynamic nature and to the care given to generic implementations, Julia is a perfect fit for Shaman as it makes the overload-based instrumentation of existing codebases easy.
 
 ## Installation
 
@@ -14,7 +15,9 @@ Due to its dynamic nature and to the care given to generic implementations, Juli
 ## Example
 
 Shaman defines the types `SFloat16`, `SFloat32`, `SFloat64` and `SFloat128` that
-can be used as regular floating point numbers and are aware of rounding errors.
+can be used as regular floating point numbers but are aware of rounding errors.
+
+When an instrumented number is printed, only its significant digits will be displayed (the symbol `~numerical-noise~` means that a number has no significant digits):
 
 ```
 julia> x = [1.0, 1e10, -1e10]
@@ -42,10 +45,30 @@ julia> sum(SFloat32.(x)) |> corrected_value
 1.0
 ```
 
-## TODO
+Users also have access to a `reliable_digits` function to get the number of significant digits of a result and a `corrected_value` function to try and correct a result by taking its numerical error into account (note that once a result a corrected, there is no way to measure its accuracy).
 
-- add BLAS functions (gemv!, etc)
-- add missing functions (use a macro to generate wrapper for most mathematical function ?)
-- add more tests (conjugate gradient and other linear algebra methods would be nice)
-- explore combinaison of Shaman+gradient descent on the error
-- tagged error ?
+## Contributing
+
+We are happy to accept contributions and would be glad to help anyone wanting to contribute but unfamiliar with the underlying method.
+The following are the highest priority elements we would like to add to this implementation:
+
+- add missing mathematical functions to cover the full standard library (use a macro to generate wrapper for most mathematical function ?)
+- add BLAS functions overloads (gemv!, etc)
+- implement tagged error to localize sources of error (see C++ implementation and publication)
+
+## References
+
+The inner workings of Shaman are detailed in [Nestor Demeure's PhD](https://tel.archives-ouvertes.fr/tel-03116750).
+You can reference it with:
+
+```
+@phdthesis{demeure_phd,
+  TITLE = {{Compromise between precision and performance in high performance computing.}},
+  AUTHOR = {Demeure, Nestor},
+  URL = {https://tel.archives-ouvertes.fr/tel-03116750},
+  SCHOOL = {{{\'E}cole Normale sup{\'e}rieure Paris-Saclay}},
+  YEAR = {2021},
+  MONTH = Jan,
+  TYPE = {Theses}
+}
+```

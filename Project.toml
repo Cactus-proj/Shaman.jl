@@ -1,7 +1,7 @@
 name = "Shaman"
 uuid = "dffee4b9-947b-4de9-9b0b-eb10db05c99f"
 authors = ["Nestor Demeure <nestordemeure@gmail.com>"]
-version = "0.1.0"
+version = "0.1.1"
 
 [deps]
 DoubleFloats = "497a8b3b-efae-58df-a0af-a86822472b78"
