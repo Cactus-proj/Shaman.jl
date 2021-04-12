@@ -259,4 +259,15 @@ function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
     end
 end
 
+for op = (:atan, :div, :rem)
+    eval(quote
+             function Base.$op(x::SNum{T}, y::SNum{T}) where T
+                 value = $op(x.value, y.value)
+                 value_corr = $op(corrected_value(x), corrected_value(y))
+                 error = T(value_corr - value)
+                 SNum(value, error)
+             end
+         end)
+end
+
 end # module
