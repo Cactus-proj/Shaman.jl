@@ -4,7 +4,7 @@ using Printf
 using Random
 using ErrorfreeArithmetic
 import Format.format
-import DoubleFloats.Float128
+import Quadmath.Float128
 
 export SNum, SFloat16, SFloat32, SFloat64, SFloat128
 export corrected_value, reliable_digits
