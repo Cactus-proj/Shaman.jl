@@ -4,7 +4,7 @@ using Printf
 using Random
 using ErrorfreeArithmetic
 import Format.format
-import DoubleFloats.Float128
+import Quadmath.Float128
 
 export SNum, SFloat16, SFloat32, SFloat64, SFloat128
 export corrected_value, reliable_digits
@@ -178,9 +178,11 @@ end
 # binary comparison operators
 for op = (:cmp, :(==), :(!=), :(>=), :(<=), :(>), :(<), :isless, :isequal)
     eval(quote
-        Base.$op(x::SNum,y::SNum) = $op(x.value, y.value)
-        Base.$op(x::SNum,y::F) where F<:Number = $op(x.value, y)
-        Base.$op(x::F,y::SNum) where F<:Number = $op(x, y.value)
+        Base.$op(x::SNum, y::SNum) = $op(x.value, y.value)
+        Base.$op(x::SNum, y::Number) = $op(x.value, y)
+        Base.$op(x::Number, y::SNum) = $op(x, y.value)
+        Base.$op(x::SNum, y::Real) = $op(x.value, y)
+        Base.$op(x::Real, y::SNum) = $op(x, y.value)
     end)
 end
 
@@ -245,6 +247,9 @@ function Base.:abs(x::SNum{T}) where T <: AbstractFloat
     end
 end
 
+Base.min(x::SNum, y::SNum) = x.value < y.value ? x : y
+Base.max(x::SNum, y::SNum) = x.value > y.value ? x : y
+
 function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
     value, op_remainder = ErrorfreeArithmetic.sqrt_rem(x.value)
     if iszero(value)
@@ -254,6 +259,17 @@ function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
         error = (op_remainder + x.error) / (value + value)
         SNum(value, error)
     end
+end
+
+for op = (:atan, :div, :rem)
+    eval(quote
+             function Base.$op(x::SNum{T}, y::SNum{T}) where T
+                 value = $op(x.value, y.value)
+                 value_corr = $op(corrected_value(x), corrected_value(y))
+                 error = T(value_corr - value)
+                 SNum(value, error)
+             end
+         end)
 end
 
 end # module
