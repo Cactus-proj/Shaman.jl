@@ -245,6 +245,9 @@ function Base.:abs(x::SNum{T}) where T <: AbstractFloat
     end
 end
 
+Base.min(x::SNum, y::SNum) = x.value < y.value ? x : y
+Base.max(x::SNum, y::SNum) = x.value > y.value ? x : y
+
 function Base.:sqrt(x::SNum{T}) where T<:AbstractFloat
     value, op_remainder = ErrorfreeArithmetic.sqrt_rem(x.value)
     if iszero(value)
