@@ -17,3 +17,7 @@ y = SFloat32(2.0)
 x = SFloat64(1.0)
 @test 0.5 < x < 2.0
 @test x < π
+
+x = SFloat32(1.0)
+@test typeof((x + 1).value) == typeof(x.value + 1)
+@test typeof((x + π).value) == typeof(x.value + π)

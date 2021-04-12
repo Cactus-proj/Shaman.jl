@@ -61,6 +61,7 @@ Base.MPFR.BigFloat(x::SNum{T}) where T = Base.MPFR.BigFloat(x.value) |> throw_on
 base_type(::Type{T}) where T<:Number = T
 base_type(::Type{SNum{T}}) where T = T
 Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:SNum, T2} = SNum{promote_type(base_type(T1), base_type(T2))}
+Base.promote_rule(::Type{T1}, ::Type{T2}) where {T1<:AbstractIrrational, T2<:SNum} = SNum{promote_type(base_type(T1), base_type(T2))}
 
 #------------------------------------------------------------------------------
 # Methods
