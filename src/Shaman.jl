@@ -178,9 +178,11 @@ end
 # binary comparison operators
 for op = (:cmp, :(==), :(!=), :(>=), :(<=), :(>), :(<), :isless, :isequal)
     eval(quote
-        Base.$op(x::SNum,y::SNum) = $op(x.value, y.value)
-        Base.$op(x::SNum,y::F) where F<:Number = $op(x.value, y)
-        Base.$op(x::F,y::SNum) where F<:Number = $op(x, y.value)
+        Base.$op(x::SNum, y::SNum) = $op(x.value, y.value)
+        Base.$op(x::SNum, y::Number) = $op(x.value, y)
+        Base.$op(x::Number, y::SNum) = $op(x, y.value)
+        Base.$op(x::SNum, y::Real) = $op(x.value, y)
+        Base.$op(x::Real, y::SNum) = $op(x, y.value)
     end)
 end
 

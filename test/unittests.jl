@@ -14,3 +14,6 @@ y = SFloat32(2.0)
 @test div(x, y) == 0f0
 @test rem(x, y) == 1f0
 
+x = SFloat64(1.0)
+@test 0.5 < x < 2.0
+@test x < π
